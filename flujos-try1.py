@@ -1,11 +1,13 @@
 from __future__ import print_function
 import datetime
 import os.path
+import time
 
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 
 # --- CONFIG ---
 SCOPES = [
@@ -16,7 +18,6 @@ SPREADSHEET_ID = "1-J6Nh54qHhhx0mlZ5Tk5NVpSnUxlMHu7ZF_8xoWWDvY"
 RANGE_NAME = "Hoja 0!B:F"  # Leer columnas B a F
 
 TASKLIST_NAME = "Flujos"  # Lista de tareas
-
 
 def main():
     creds = None
@@ -81,6 +82,7 @@ def main():
         if note:
             existing_ids.add(note.strip())
 
+    # --- Crear tareas con manejo de cuota ---
     for row in values:
         if len(row) >= 5:  # fecha + E + C + F
             try:
@@ -94,28 +96,39 @@ def main():
                     due_datetime = datetime.datetime.combine(fecha, datetime.time(13, 0))
                     due_rfc3339 = due_datetime.isoformat() + 'Z'
 
-                    # Generar ID único (fecha + título + concepto + monto)
+                    # Generar ID único
                     unique_id = f"{fecha.isoformat()}|{titulo}|{concepto}|{monto}"
 
-                    # Validar duplicado por ID único
+                    # Validar duplicado
                     if unique_id in existing_ids:
                         print(f"Tarea ya existe (ID: {unique_id})")
                         continue
 
-                    # Crear tarea
+                    # Crear tarea con manejo de cuota
                     task_body = {
                         "title": title,
                         "due": due_rfc3339,
                         "notes": unique_id
                     }
 
-                    created_task = tasks_service.tasks().insert(tasklist=tasklist_id, body=task_body).execute()
-                    print(f"Tarea creada: {created_task['title']} para {fecha.strftime('%d/%m/%Y 10:00')}")
-                    existing_ids.add(unique_id)
+                    while True:
+                        try:
+                            created_task = tasks_service.tasks().insert(
+                                tasklist=tasklist_id, body=task_body
+                            ).execute()
+                            print(f"Tarea creada: {created_task['title']} para {fecha.strftime('%d/%m/%Y 10:00')}")
+                            existing_ids.add(unique_id)
+                            time.sleep(1)  # espera 1 segundo entre requests para no saturar
+                            break
+                        except HttpError as e:
+                            if e.resp.status == 403 and "quotaExceeded" in str(e):
+                                print("⚠️ Cuota excedida. Esperando 10 segundos antes de reintentar...")
+                                time.sleep(10)
+                            else:
+                                raise
 
             except ValueError:
                 pass  # fila no válida
-
 
 if __name__ == "__main__":
     main()
