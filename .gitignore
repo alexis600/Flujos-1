@@ -1,0 +1,13 @@
+# Archivos de credenciales y tokens
+credentials.json
+token.json
+client_secret_571659049099-q4m5vqtra4jmbf1kg5pdkmrlu1s6387t.apps.googleusercontent.com.json
+OAuthGoogle.txt
+
+# Otros archivos de pruebas
+flujos-2.py
+flujos-3.py
+lectura-fechas-1.py
+main.py
+.idea/
+*.iml
